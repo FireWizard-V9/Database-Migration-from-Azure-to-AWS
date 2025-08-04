@@ -1,0 +1,52 @@
+ Migrating data from a private Azure SQL DB (in a private subnet, read via a public VM)
+→ to DynamoDB in a private AWS VPC
+→ using AWS DMS & SCT,
+→ where data is finally accessed by a spot EC2 instance in a public subnet
+ 
+
+ 
+ This project addresses a complex cross-cloud migration and application access scenario. The key technical challenge is securely transferring data from a private resource in Azure to a private resource in AWS, and then making that data available to an application that operates in a public-facing subnet.
+
+1. Secure Connection from AWS to Azure:
+
+    The Azure SQL DB is in a private subnet, meaning it's not directly accessible from the public internet.
+
+    A public VM within the same Azure virtual network acts as a read-only gateway or jump box. This VM has network access to the private Azure SQL DB.
+
+    The AWS Database Migration Service (DMS) replication instance, located in a private AWS VPC subnet, initiates the connection. This connection is established over the public internet, but it terminates at the public VM in Azure, not the private SQL DB.
+
+    All traffic between the DMS instance and the Azure VM is encrypted. From the Azure VM, the data is then securely read from the private SQL DB. This architecture allows the migration to proceed without exposing the private database to the broader internet.
+
+2. Schema and Data Migration:
+
+    Schema Conversion: AWS Schema Conversion Tool (SCT) is used for the heterogeneous migration from a relational SQL database to a NoSQL DynamoDB table. SCT analyzes the Azure SQL DB schema, including tables, indexes, and primary keys. It generates a target schema for DynamoDB, which is then applied to the AWS environment. Since the target is a NoSQL database, this conversion is critical for translating the relational structure into a document-based one.
+
+    Data Transfer: AWS Database Migration Service (DMS) performs the data transfer. It connects to the Azure SQL DB via the public VM and replicates the data to the private DynamoDB table. DMS can be configured for a one-time full load migration, or it can continuously replicate ongoing changes (CDC), which is useful for minimizing downtime during the migration process.
+
+3. Secure Application Access:
+
+    After the data is in DynamoDB (in a private subnet), the application needs to read it. The application is hosted on a spot EC2 instance in a public subnet, chosen for its cost-effectiveness.
+
+    To access the private DynamoDB table, the EC2 instance uses a VPC endpoint. A VPC endpoint for DynamoDB is a gateway endpoint, which provides a private connection to the DynamoDB service from within the VPC. This is crucial because it ensures that the data is accessed without ever leaving the AWS network or traversing the public internet, even though the EC2 instance is in a public subnet.
+
+    The EC2 instance must also have an IAM role attached with a policy that grants it the necessary permissions (e.g., dynamodb:GetItem, dynamodb:Query, dynamodb:Scan) to interact with the DynamoDB table. This follows the principle of least privilege, ensuring the application only has the access it needs.
+
+Services Used
+
+    Azure SQL DB: The source relational database, residing in a private subnet.
+
+    Azure Virtual Machine (VM): A public-facing VM that acts as a secure intermediary to allow AWS DMS to connect to the private Azure SQL DB.
+
+    AWS Schema Conversion Tool (SCT): A desktop or command-line tool used to analyze and convert the database schema from Azure SQL DB to a format compatible with Amazon DynamoDB.
+
+    AWS Database Migration Service (DMS): A managed service that handles the actual data migration. It uses a replication instance to read data from the source (Azure SQL DB) and write it to the target (DynamoDB).
+
+    Amazon Virtual Private Cloud (VPC): The virtual network within AWS that hosts the DynamoDB table and the EC2 instance, enabling secure, private communication between them.
+
+    Amazon DynamoDB: The target NoSQL database, located in a private subnet within the AWS VPC.
+
+    Amazon Elastic Compute Cloud (EC2): The compute instance running the application. A spot instance is used for cost savings. This instance is located in a public subnet.
+
+    VPC Endpoint for DynamoDB (Gateway Endpoint): A feature of the AWS VPC that provides a private connection to the DynamoDB service, preventing traffic from leaving the VPC and ensuring secure data access.
+
+    AWS Identity and Access Management (IAM): Used to create roles and policies that grant the EC2 instance the specific permissions required to access the DynamoDB table, adhering to security best practices.
